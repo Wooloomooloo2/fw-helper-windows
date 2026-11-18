@@ -19,7 +19,7 @@ and no admin rights needed for the core features.
 | Overlay | Always-on-top: FPS, package °C, CPU/GPU load and watts, power vs limit, RAM, GPU memory, battery | ETW present events (like PresentMon), Energy Meter, EC |
 | Battery monitor | Time on battery, average draw (screen on and off), time left, last charge, health and cycles; a 24 h / 7 day chart; history kept as 30 days, then months, then years. Event-driven (no polling) on a low-priority efficiency-mode thread | Windows power notifications, EC |
 | Monitoring | Live charts: CPU/GPU load, CPU clock and cap, package/CPU/GPU/DRAM watts, temperatures, fan, memory, FPS, battery; CSV session recording | Performance counters (PDH), Windows Energy Meter, ETW, EC |
-| Startup | Run at logon via Task Scheduler | |
+| Startup | Run at logon (per-user startup entry, no admin) | |
 
 ### Fan safety
 While a custom curve is active, the EC's own fan control is turned off, so FW-Helper treats the fan as borrowed:

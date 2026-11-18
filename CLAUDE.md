@@ -31,10 +31,10 @@ anything. See [docs/feature-parity.md](docs/feature-parity.md).
 | `README.md` | User-facing |
 | `CHANGELOG.md` | Per-version changes; release notes link here |
 
-## Current state (2026-10-10)
+## Current state (2026-11-18)
 
 Version **0.3.0** was released 2026-10-11 (tag `v0.3.0`): the battery monitor (ADR 0018). 0.2.0 was released 2026-10-07. Builds with 0 warnings and 275 unit tests pass. `publish/` is gitignored.
-The user is running the battery monitor build from `publish\` (2026-10-11 09:53; it is the 0.3.0 code but reports 0.2.0). Before relaunching it, ask, or at
+The user is running the build of `b512a15` + the Run-key autostart from `publish\` (published 2026-11-18; it reports 0.3.0). Before relaunching it, ask, or at
 least say so: `--hwtest` and starting a second instance both close it. Read-only EC probes and CLI calls are always fine.
 
 | Feature | Status | Evidence |
@@ -59,7 +59,7 @@ least say so: `--hwtest` and starting a second instance both close it. Read-only
 | GPU clock asked/actual + throttle reason (Intel IGCL) | ✅ read live without admin (Cyberpunk, Tomb Raider: actual pinned at ~1850 of 2500 MHz, reason PL4) | `IntelGpuClock` |
 | Hardware test mode `--hwtest fansweep\|watchdog\|pl\|all` | 🟡 built, not yet run | `docs/hardware-test-plan.md` |
 | CI (GitHub Actions: build `-warnaserror`, test, publish artifact) | ✅ green | `.github/workflows/ci.yml` |
-| Autostart (Task Scheduler) | ✅ verified | task `FwHelper` (logon trigger, runs on battery) → `publish\FwHelper.exe`; boot 2026-10-13 22:36:39 → app start 22:37:02 in the log |
+| Autostart (HKCU Run key, `-tray`) | 🟡 built 2026-11-18, not yet seen at logon | The old Task Scheduler logon task vanished, and re-creating it unelevated fails with E_ACCESSDENIED (a logon trigger needs admin), so it moved to `HKCU\…\Run\FwHelper`. `StartupCheck` migrates an old task |
 | Monitor window (6 live charts) + CSV session recording | 🟡 built. PDH counters checked on this machine; window rendered offscreen; not yet used live | ADR 0011 |
 | User profiles (ids 3+) + named fan-curve library | 🟡 built and unit-tested (pure parts). Window rendered offscreen; not yet used live | ADR 0012 |
 | **Battery monitor** (event-driven log, EcoQoS thread, 30 days → months → years, Battery window from the main window and tray, `--battery`, tray tooltip) | 🟡 logging verified live since 2026-10-10 (185 events: % steps, plug, screen). 2026-10-11: own window, 5 s refresh, grouped headings; standby awake/asleep split from Kernel-Power 507 (60 real sessions parsed); "Sleep after" setting. Rendered offscreen with real data | ADR 0018, `BatteryHistoryTests` |
@@ -129,6 +129,12 @@ state line added under the slider (`KeyboardBacklight`, ALS from memmap 0x80). B
    package_w, temperatures.
 4. If the fix shows up as a DTT/ACPI change, look at whether the same effect can be had on the old firmware without admin.
 
+2026-11-18: built, tested (275 pass) and published to `publish\`. The `FwHelper` logon task had vanished, and "Run on startup"
+failed with E_ACCESSDENIED (a logon-trigger task needs admin; the app is unelevated). **Autostart moved to the HKCU Run key**
+(`Startup.cs`, ADR 0019); republished and relaunched. **First thing next session:** ask the user whether FW-Helper came up in the tray
+at their next login (hardware test plan "Autostart (Run key)"; log: `Startup entry set: … -tray`, then a `starting` line at logon).
+If not, check Settings → Apps → Startup. The charge limit was found at 100 % (it was 85 % before); the user was told and may reset it.
+
 **Next:** the user runs `docs/hardware-test-plan.md` in one session. Go through the results with them, fix what fails, record the facts
 ([W] tags in hardware-baseline.md), settle open questions 1 and 2 and ADR 0014, then tag. Remaining gaps are listed in
 `docs/feature-parity.md` → Roadmap. The user has not yet given their feedback on v0.1.0.
@@ -182,7 +188,7 @@ src/
     BatteryLog.cs         event-driven battery log: power notifications → EcoQoS thread → battery\events.csv + history.json;
                           standby sessions from Kernel-Power 507 (catch-up + EventLogWatcher) → battery\standby.csv
     ScreenControl.cs      internal panel refresh rate (from G-Helper)
-  Helpers/                AppConfig (JSON), Logger, EcoQos (per-thread efficiency mode), Startup (Task Scheduler), ProcessHelper, SelfTest, Guardian (--guard), HardwareTests (--hwtest),
+  Helpers/                AppConfig (JSON), Logger, EcoQos (per-thread efficiency mode), Startup (HKCU Run key, ADR 0019), ProcessHelper, SelfTest, Guardian (--guard), HardwareTests (--hwtest),
                           Cli + CommandProtocol (pure) + CommandServer (named pipe, runs commands on the UI thread)
   UI/                     SettingsForm (main), FansForm (Fans + Power, profile picker), MonitorForm + LineChart, RunReport (loads a session with frames + notes, writes + opens a summary), CompareForm + CompareRunner (compare projects), NotesForm (run notes), BatteryForm + BatteryPanel, OverlayForm, FanCurveEditor, ProfileMenu, PromptForm,
                           RForm/RButton/Slider (G-Helper), ScreenGuard (pure: windows stay reachable), ToastForm, TrayIcons
@@ -243,7 +249,7 @@ evidence of what has been verified on hardware.** Read it before claiming a feat
 - **Stiction:** the fan does not spin below about 8–12 % duty. `FanController` never requests 1–11 %.
 - Releasing to the EC is *quieter* than manual 100 %, not the same thing. The EC curve tops out at about 3.2k rpm.
 - PECI reads in about 1 °C steps with ±1 °C jitter. Any threshold without hysteresis will flap.
-- A process started from the autostart task has cwd = System32, which is how it decides to start hidden.
+- **Autostart is the HKCU Run key** (`"<exe>" -tray`), not a Task Scheduler task: a logon-trigger task needs admin and fails unelevated with E_ACCESSDENIED (ADR 0019). `-tray` starts hidden; cwd = System32 also still does. If autostart "doesn't work", check Settings → Apps → Startup (it can be switched off there while the Run value stays).
 - **UI can't be checked by launching the app here.** Starting a second instance closes the user's running one. To look at a form,
   render it offscreen from a throwaway xunit test (STA thread, `Location = (-4000,-4000)`, `Show()`, `DrawToBitmap`) into the scratchpad, then delete the test.
 - **Unit tests must never touch `AppConfig`.** It reads and writes the user's real `%AppData%\FwHelper\config.json`. Keep the logic

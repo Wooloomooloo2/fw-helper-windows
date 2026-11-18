@@ -1,6 +1,6 @@
 # 0008 — G-Helper-style runtime plumbing: flat JSON config, Task Scheduler autostart, newest instance wins
 
-- **Status:** Accepted
+- **Status:** Accepted. Point 3 (Autostart) superseded by [ADR 0019](0019-autostart-via-hkcu-run-key.md) on 2026-11-18
 - **Date:** 2026-10-03 (recorded retrospectively 2026-10-04)
 
 ## Context

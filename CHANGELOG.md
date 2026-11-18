@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Run on startup without admin (ADR 0019)
+- "Run on startup" failed with "Access is denied" unless FW-Helper ran as administrator, because a Task Scheduler logon task
+  needs admin. It now uses a per-user startup entry (`HKCU\…\Run`, starts hidden in the tray), which needs no admin. An existing
+  `FwHelper` task from an older version is moved over to the new entry automatically.
+- The entry is listed in Settings → Apps → Startup, where Windows lets you switch it off.
+
 ### CPU power cap and CPU max (ADR 0016 amendment)
 - Fans + Power has two new per-profile limits: **CPU power** (watts for the CPU cores only) and **CPU max** (a fixed MHz
   ceiling). The CPU and GPU share one power budget, so in GPU-bound games capping the CPU leaves more for the GPU, which a package

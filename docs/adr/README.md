@@ -19,7 +19,7 @@ When a Windows ADR refers to a Linux ADR, it says "Linux ADR NNNN". The two seri
 | [0005](0005-software-fan-curve-with-ec-handback.md) | Software fan curve that always hands back to the EC | Accepted, amended by 0009 |
 | [0006](0006-power-limits-via-pawnio-msr.md) | PL1/PL2 via PawnIO MSR writes: optional, experimental | Superseded by 0016 |
 | [0007](0007-charge-limit-via-ec-0x3e03.md) | Charge limit via Framework EC command 0x3E03 | Accepted, verified |
-| [0008](0008-g-helper-style-runtime-plumbing.md) | Flat JSON config, Task Scheduler autostart, newest instance wins | Accepted |
+| [0008](0008-g-helper-style-runtime-plumbing.md) | Flat JSON config, Task Scheduler autostart, newest instance wins | Accepted (autostart superseded by 0019) |
 | [0009](0009-fan-safety-parity-and-guardian.md) | Fan safety at Linux parity: pure controller, watchdog, guardian process | Accepted (battery reasoning corrected by 0013) |
 | [0010](0010-power-limits-keep-and-restore.md) | Power limits: measured defaults, re-assert against firmware, restore on exit | Superseded by 0016 |
 | [0011](0011-monitoring-via-pdh-and-ec.md) | Monitoring: PDH counters + EC, sampled on demand, recorded as CSV | Accepted |
@@ -30,3 +30,4 @@ When a Windows ADR refers to a Linux ADR, it says "Linux ADR NNNN". The two seri
 | [0016](0016-driverless-power-and-temperature-control.md) | Driverless power/temperature governor + EC backstop; PawnIO removed; no undervolting | Accepted |
 | [0017](0017-fps-capture-and-game-overlay.md) | FPS from present events (ETW, no admin); G-Helper-style overlay | Accepted |
 | [0018](0018-battery-log-event-driven.md) | Battery log: event-driven (power notifications, EcoQoS thread), 30 days → months → years | Accepted |
+| [0019](0019-autostart-via-hkcu-run-key.md) | Autostart via the per-user Run key (a logon task needs admin); supersedes 0008 point 3 | Accepted |

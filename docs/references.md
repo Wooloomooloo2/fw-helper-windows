@@ -34,5 +34,5 @@ When code is adapted from one of them, the source file's header comment should n
 
 | Library | Use |
 |---|---|
-| [dahall/TaskScheduler](https://github.com/dahall/TaskScheduler) (NuGet `TaskScheduler` 2.12.2) | Autostart task |
+| [dahall/TaskScheduler](https://github.com/dahall/TaskScheduler) (NuGet `TaskScheduler` 2.12.2) | Only to migrate an old autostart task to the Run key (ADR 0019) |
 | [microsoft/perfview TraceEvent](https://github.com/microsoft/perfview) (NuGet `Microsoft.Diagnostics.Tracing.TraceEvent` 3.2.8, MIT) | Real-time ETW session for FPS |
