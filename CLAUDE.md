@@ -34,7 +34,7 @@ anything. See [docs/feature-parity.md](docs/feature-parity.md).
 ## Current state (2026-11-18)
 
 Version **0.3.0** was released 2026-10-11 (tag `v0.3.0`): the battery monitor (ADR 0018). 0.2.0 was released 2026-10-07. Builds with 0 warnings and 275 unit tests pass. `publish/` is gitignored.
-The user is running the build of `b512a15` + the Run-key autostart from `publish\` (published 2026-11-18; it reports 0.3.0). Before relaunching it, ask, or at
+The user is running the build of `886ee94` from `publish\` (installed 2026-12-08; it reports 0.3.0). Before relaunching it, ask, or at
 least say so: `--hwtest` and starting a second instance both close it. Read-only EC probes and CLI calls are always fine.
 
 | Feature | Status | Evidence |
@@ -134,6 +134,14 @@ failed with E_ACCESSDENIED (a logon-trigger task needs admin; the app is uneleva
 (`Startup.cs`, ADR 0019); republished and relaunched. **First thing next session:** ask the user whether FW-Helper came up in the tray
 at their next login (hardware test plan "Autostart (Run key)"; log: `Startup entry set: … -tray`, then a `starting` line at logon).
 If not, check Settings → Apps → Startup. The charge limit was found at 100 % (it was 85 % before); the user was told and may reset it.
+
+2026-12-03: the machine had no .NET SDK, no `publish\` and no `%AppData%\FwHelper` (config, log and battery history gone). The user
+installed the .NET 8 SDK (8.0.428) with winget. Published and launched with a **fresh default config**: charge limit 100 %, no
+autostart entry, no curves/profiles.
+
+2026-12-08: rebuilt from `886ee94` (275 tests pass) and installed to `publish\`, launched with `-tray`. The old instance was
+stopped with `Stop-Process`; the guardian handed the fan back and restored the CPU caps as designed. No Run-key entry in the log yet:
+"Run on startup" is still off.
 
 **Next:** the user runs `docs/hardware-test-plan.md` in one session. Go through the results with them, fix what fails, record the facts
 ([W] tags in hardware-baseline.md), settle open questions 1 and 2 and ADR 0014, then tag. Remaining gaps are listed in
