@@ -31,7 +31,7 @@ anything. See [docs/feature-parity.md](docs/feature-parity.md).
 | `README.md` | User-facing |
 | `CHANGELOG.md` | Per-version changes; release notes link here |
 
-## Current state (2026-11-18)
+## Current state (2026-12-10)
 
 Version **0.3.0** was released 2026-10-11 (tag `v0.3.0`): the battery monitor (ADR 0018). 0.2.0 was released 2026-10-07. Builds with 0 warnings and 275 unit tests pass. `publish/` is gitignored.
 The user is running the build of `886ee94` from `publish\` (installed 2026-12-08; it reports 0.3.0). Before relaunching it, ask, or at
@@ -142,6 +142,14 @@ autostart entry, no curves/profiles.
 2026-12-08: rebuilt from `886ee94` (275 tests pass) and installed to `publish\`, launched with `-tray`. The old instance was
 stopped with `Stop-Process`; the guardian handed the fan back and restored the CPU caps as designed. No Run-key entry in the log yet:
 "Run on startup" is still off.
+
+**Handover (2026-12-10).** Code is unchanged since `886ee94`; everything is committed and pushed. Not app work, but recorded in
+hardware-baseline.md → Audio: the user disabled Intel SST USB Audio Offload (it made a Yeti Nano mic flash orange). Open items, in order:
+1. **Autostart:** ask whether "Run on startup" was switched on, and if so whether the app came up in the tray at the next logon.
+2. **Charge limit:** the fresh config has it at 100 %; it was 85 % before the data loss. Ask whether the user wants it back.
+3. **Battery history** restarted on 2026-12-08 (the old `%AppData%` was lost), so the Battery window has only a few days of data.
+4. Then the standing plan below: the hardware test plan, the CPU power/CPU max/CPU boost off limits in a game, and the open Tomb
+   Raider Performance run with the EC fan.
 
 **Next:** the user runs `docs/hardware-test-plan.md` in one session. Go through the results with them, fix what fails, record the facts
 ([W] tags in hardware-baseline.md), settle open questions 1 and 2 and ADR 0014, then tag. Remaining gaps are listed in

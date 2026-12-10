@@ -213,3 +213,14 @@ drivers were the same in both snapshots, so the A/B comparison only reflects the
 ## Display [W]
 
 - `\\.\DISPLAY1` internal panel, 60 / 120 Hz.
+
+## Audio [W]
+
+- USB audio goes through **Intel Smart Sound Technology USB Audio Offload** (`IntcUSB` 20.43.12634.0, 2026-02-18; device
+  "Intel® Smart Sound Technology for USB Audio" under the SST DSP). The USB device itself binds Microsoft `usbaudio`, but its
+  endpoints are hosted by the DSP.
+- 2026-12-09: a Yeti Nano USB mic flashed orange on this machine only. **Disabling "Intel® Smart Sound Technology for USB Audio"
+  in Device Manager fixed it**; the user has left it disabled. USB audio now runs on the CPU (usbaudio) instead of the DSP, so
+  power runs with USB audio active after this date are not strictly comparable with earlier ones. The Bluetooth SST entries stay on.
+  A Windows Update driver bundle may re-enable it.
+- The Yeti Nano also shows up as "Speakers (Yeti Nano)": that's its 3.5 mm monitoring jack, not a speaker.
