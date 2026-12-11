@@ -16,6 +16,14 @@ namespace FwHelper.Features
         /// <summary>Stored energy. The EC reports mAh; voltage varies with charge, so energy is tracked rather than mAh.</summary>
         [JsonIgnore] public double Wh => RemainingMah * (double)VoltageMv / 1_000_000;
 
+        /// <summary>
+        /// Energy into (+) or out of (−) the battery from <paramref name="a"/> to <paramref name="b"/>: the charge that moved times
+        /// the mean voltage. Not b.Wh − a.Wh: the voltage falls as the battery empties (17.7 → 14.5 V here), and that difference
+        /// would also count the voltage drop on the charge still left as energy used (a full discharge came to 79 Wh from a 74 Wh battery).
+        /// </summary>
+        public static double EnergyWh(BatteryEvent a, BatteryEvent b) =>
+            (b.RemainingMah - a.RemainingMah) * ((a.VoltageMv + b.VoltageMv) / 2.0) / 1_000_000;
+
         public const string CsvHeader = "time_utc,kind,ac,screen,charging,pct,mah,full_mah,mv,cycles";
 
         public string ToCsv() => string.Join(",",
@@ -200,7 +208,7 @@ namespace FwHelper.Features
                 if (state == State.Unknown || endUtc <= a.Time) continue;
 
                 double total = (endUtc - a.Time).TotalSeconds;
-                double dWh = b.Wh - a.Wh;
+                double dWh = BatteryEvent.EnergyWh(a, b);
 
                 Slice(a.Time, endUtc, fromUtc, toUtc, periodStart, nextPeriod, (start, secs) =>
                 {
@@ -401,7 +409,7 @@ namespace FwHelper.Features
                 {
                     var state = StateOf(events[i], events[i + 1]);
                     double secs = (events[i + 1].Time - events[i].Time).TotalSeconds;
-                    double wh = Math.Max(0, events[i].Wh - events[i + 1].Wh);
+                    double wh = Math.Max(0, -BatteryEvent.EnergyWh(events[i], events[i + 1]));
                     if (state == State.Battery) { onSecs += secs; onWh += wh; }
                     else if (state == State.ScreenOff) { offSecs += secs; offWh += wh; }
                 }

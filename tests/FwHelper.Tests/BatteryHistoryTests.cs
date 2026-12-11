@@ -85,6 +85,26 @@ namespace FwHelper.Tests
         }
 
         [Fact]
+        public void Energy_used_is_charge_times_mean_voltage_when_the_voltage_falls()
+        {
+            // Full to empty as on 2026-12-11: 4750 → 350 mAh while the voltage falls 17.6 → 14.6 V.
+            // Stored energy (mAh × V) drops 83.6 − 5.1 = 78.5 Wh, more than the battery holds; the energy delivered is 4400 mAh × 16.1 V.
+            static BatteryEvent V(DateTime utc, bool ac, int mah, int mv, BatteryEventKind kind = BatteryEventKind.Sample) =>
+                new(utc, kind, ac, true, false, mah * 100 / 4750, mah, 4750, mv, 12);
+            var events = new List<BatteryEvent>
+            {
+                V(L(5, 8), false, 4750, 17600, BatteryEventKind.Power),
+                V(L(5, 12), false, 2550, 16100),
+                V(L(5, 16), false, 350, 14600),
+            };
+            double expected = 2200 * 16.85 / 1000 + 2200 * 15.35 / 1000; // 70.84 Wh
+
+            Assert.Equal(-2200 * 16.85 / 1000, BatteryEvent.EnergyWh(events[0], events[1]), 6);
+            Assert.Equal(expected, Assert.Single(BatteryHistory.Days(events, BatteryArchive.Empty)).BatteryWh, 3);
+            Assert.Equal(expected, BatteryHistory.Session(events, events[^1]).UsedWh, 3);
+        }
+
+        [Fact]
         public void Session_reports_the_current_discharge_and_the_last_charge()
         {
             var events = OneDischarge().Take(4).ToList(); // still on battery
