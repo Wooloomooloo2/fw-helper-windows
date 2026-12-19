@@ -90,3 +90,14 @@ Reading the log needs no admin. On this laptop, 60 sessions since 2 Oct showed:
   stay in sync. It is a user preference, so it is **not** restored on exit (unlike the governor's frequency caps).
 - Not exposed: the standby budget settings (`STANDBYBUDGETPERCENT` 5 %, grace period 900 s, and others), which are undocumented,
   and network connectivity in standby. The sleep phase is already at about 99 % deep idle, so these have little left to save.
+
+## Amendment 2026-12-19: standby records correct the screen state
+
+**Finding.** Windows can freeze the process before the display-off notification is handled. The line is then written on waking, with
+the wake time, so the sleep counted as screen-on time (all 4 sleeps on 2026-12-19, and a few between 4 and 11 December).
+Separately, `standby.csv` keeps whole seconds while the System log keeps fractions, so each start could store the last session again
+(6 of 88 rows).
+
+**Decision.** `BatteryHistory.WithStandby` splits a screen-on battery interval around the 507 sessions inside it, whenever totals are
+computed. Windows' record wins over our display events. `events.csv` is not rewritten, so past days are corrected too. Sessions
+that end within 1 s of each other are the same record.

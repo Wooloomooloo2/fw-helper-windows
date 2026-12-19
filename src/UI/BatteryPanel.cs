@@ -148,7 +148,7 @@ namespace FwHelper.UI
             _info = info;
             _live = live;
             _updated = DateTime.Now;
-            _session = BatteryHistory.Session(_events, _live);
+            _session = BatteryHistory.Session(_events, _live, _sessions);
             var all = _live is null ? _events.ToList() : _events.Append(_live).ToList();
             var days = BatteryHistory.Days(all, _archive, _sessions);
             var weekStart = DateTime.Today.AddDays(-6);
@@ -373,7 +373,7 @@ namespace FwHelper.UI
                 g.DrawString(label, small, dim, tx - g.MeasureString(label, small).Width / 2, plot.Bottom + S(2));
             }
 
-            var points = _live is null ? _events.ToList() : _events.Append(_live).ToList();
+            var points = BatteryHistory.WithStandby(_live is null ? _events : _events.Append(_live).ToList(), _sessions);
             int first = Math.Max(0, points.FindLastIndex(p => p.Time < start));
             using var acBrush = new SolidBrush(Color.FromArgb(50, RForm.Accent));
             using var offBrush = new SolidBrush(Color.FromArgb(40, RForm.ForeDim));

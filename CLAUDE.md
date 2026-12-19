@@ -31,10 +31,10 @@ anything. See [docs/feature-parity.md](docs/feature-parity.md).
 | `README.md` | User-facing |
 | `CHANGELOG.md` | Per-version changes; release notes link here |
 
-## Current state (2026-12-10)
+## Current state (2026-12-19)
 
-Version **0.3.0** was released 2026-10-11 (tag `v0.3.0`): the battery monitor (ADR 0018). 0.2.0 was released 2026-10-07. Builds with 0 warnings and 275 unit tests pass. `publish/` is gitignored.
-The user is running the build of `886ee94` from `publish\` (installed 2026-12-08; it reports 0.3.0). Before relaunching it, ask, or at
+Version **0.3.0** was released 2026-10-11 (tag `v0.3.0`): the battery monitor (ADR 0018). 0.2.0 was released 2026-10-07. Builds with 0 warnings and 280 unit tests pass. `publish/` is gitignored.
+The user is running a build of `df159c6` plus the standby fix from `publish\` (installed 2026-12-19; it reports 0.3.0). Before relaunching it, ask, or at
 least say so: `--hwtest` and starting a second instance both close it. Read-only EC probes and CLI calls are always fine.
 
 | Feature | Status | Evidence |
@@ -64,7 +64,7 @@ least say so: `--hwtest` and starting a second instance both close it. Read-only
 | User profiles (ids 3+) + named fan-curve library | 🟡 built and unit-tested (pure parts). Window rendered offscreen; not yet used live | ADR 0012 |
 | **Battery monitor** (event-driven log, EcoQoS thread, 30 days → months → years, Battery window from the main window and tray, `--battery`, tray tooltip) | 🟡 logging verified live since 2026-10-10 (185 events: % steps, plug, screen). 2026-10-11: own window, 5 s refresh, grouped headings; standby awake/asleep split from Kernel-Power 507 (60 real sessions parsed); "Sleep after" setting. Rendered offscreen with real data | ADR 0018, `BatteryHistoryTests` |
 | CLI (`--status` etc. over a named pipe) + overlay window | ✅ CLI verified against the running app (8 back-to-back calls); 🟡 overlay not yet used live | ADR 0015 |
-| Unit tests | ✅ 275: frame times + lows, run notes, recording hotkey + overlay REC, compare runs, screen guard, CPU boost off, run summary + report, Windows power mode, battery history and standby, keyboard backlight Auto, fan loop (fake EC), controller, floor, curve, governor (policy + loop on a fake, incl. CPU power cap and CPU max), backstop, FPS, telemetry, profiles, CLI, overlay rows | `dotnet test tests/FwHelper.Tests` |
+| Unit tests | ✅ 280: frame times + lows, run notes, recording hotkey + overlay REC, compare runs, screen guard, CPU boost off, run summary + report, Windows power mode, battery history and standby, keyboard backlight Auto, fan loop (fake EC), controller, floor, curve, governor (policy + loop on a fake, incl. CPU power cap and CPU max), backstop, FPS, telemetry, profiles, CLI, overlay rows | `dotnet test tests/FwHelper.Tests` |
 
 ### Resume here
 
@@ -142,6 +142,10 @@ autostart entry, no curves/profiles.
 2026-12-08: rebuilt from `886ee94` (275 tests pass) and installed to `publish\`, launched with `-tray`. The old instance was
 stopped with `Stop-Process`; the guardian handed the fan back and restored the CPU caps as designed. No Run-key entry in the log yet:
 "Run on startup" is still off.
+
+2026-12-19: the user saw "Screen on 8 h 26 min" after a day mostly asleep. The screen-off event can be logged only on waking, so
+`BatteryHistory.WithStandby` now corrects screen-on intervals from the Kernel-Power 507 sessions, and repeated rows in `standby.csv` are
+dropped (ADR 0018 amendment 2026-12-19). Checked against the real log (8 h 28 → 3 h 43 screen on). Published to `publish\` and launched 18:20; `--battery` is right live.
 
 **Handover (2026-12-10).** Code is unchanged since `886ee94`; everything is committed and pushed. Not app work, but recorded in
 hardware-baseline.md → Audio: the user disabled Intel SST USB Audio Offload (it made a Yeti Nano mic flash orange). Open items, in order:
@@ -296,6 +300,8 @@ evidence of what has been verified on hardware.** Read it before claiming a feat
   record (Kernel-Power 507 in the System log, see ADR 0018): the process is frozen during standby, so it can't measure it. The fan suspend/resume code in `Program.OnPowerModeChanged` therefore never runs either.
 - **The battery log must stay event-driven.** No timers except the 10-min heartbeat on battery with the screen on. Its thread is
   EcoQoS + lowest priority. Don't route it through `Telemetry` (1 Hz).
+- **The screen state in `events.csv` can be wrong across a sleep** (the process is frozen before it logs the screen-off). Pass the standby
+  sessions to `BatteryHistory`, or use `WithStandby`, rather than trusting `ScreenOn` alone.
 - `battery\events.csv` lines are append-only, and each line's state covers the interval up to the next one. Never write lines out of order.
   `Stop`/`Start` mark the gaps where the app wasn't running.
 - **Idle cost matters, because the user watches CPU watts.** Measure FW-Helper's CPU (`TotalProcessorTime` over 10–20 s) after adding anything that runs periodically.

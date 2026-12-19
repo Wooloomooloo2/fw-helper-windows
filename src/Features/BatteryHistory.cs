@@ -54,6 +54,18 @@ namespace FwHelper.Features
         DateTime ExitUtc, double Seconds, double AwakeSeconds, int AwakeMWh, double AsleepSeconds, int AsleepMWh,
         double DeepIdlePercent, int ExitReason, bool Audio)
     {
+        /// <summary>The same Windows record: the file keeps whole seconds and the System log keeps fractions, so compare loosely.</summary>
+        public bool SameAs(StandbySession other) => (ExitUtc - other.ExitUtc).Duration() < TimeSpan.FromSeconds(1);
+
+        /// <summary>In time order, without the repeats that older versions stored on every start.</summary>
+        public static List<StandbySession> Distinct(IEnumerable<StandbySession> sessions)
+        {
+            var result = new List<StandbySession>();
+            foreach (var s in sessions.OrderBy(x => x.ExitUtc))
+                if (result.Count == 0 || !s.SameAs(result[^1])) result.Add(s);
+            return result;
+        }
+
         [JsonIgnore] public DateTime EnterUtc => ExitUtc.AddSeconds(-Seconds);
         [JsonIgnore] public double? AwakeW => AwakeSeconds >= 60 ? AwakeMWh * 3.6 / AwakeSeconds : null;
         [JsonIgnore] public double? AsleepW => AsleepSeconds >= 60 ? AsleepMWh * 3.6 / AsleepSeconds : null;
@@ -172,6 +184,69 @@ namespace FwHelper.Features
         }
 
         /// <summary>
+        /// The events with the standby that the log missed put back in. Windows can freeze FW-Helper before the screen-off event is
+        /// written; it then arrives on waking, so the whole sleep looks like screen-on time (seen 2026-12-19). Windows' own records say
+        /// when standby began and ended, so a screen-on interval on battery is split around them. The sleep gets the energy Windows
+        /// measured, and the rest of the interval keeps what is left. Totals don't change. Nothing is written back to the log.
+        /// </summary>
+        public static List<BatteryEvent> WithStandby(IReadOnlyList<BatteryEvent> events, IReadOnlyList<StandbySession>? sessions)
+        {
+            if (sessions is null || sessions.Count == 0) return events.ToList();
+            var ordered = sessions.OrderBy(s => s.ExitUtc).ToList();
+            var result = new List<BatteryEvent>(events.Count);
+            int first = 0;
+            for (int i = 0; i < events.Count; i++)
+            {
+                var a = events[i];
+                result.Add(a);
+                if (i + 1 == events.Count) break;
+                var b = events[i + 1];
+                while (first < ordered.Count && ordered[first].ExitUtc <= a.Time) first++;
+                if (StateOf(a, b) != State.Battery) continue;
+
+                var missed = new List<(DateTime start, DateTime end, double mah)>();
+                var cursor = a.Time;
+                for (int k = first; k < ordered.Count && ordered[k].EnterUtc < b.Time; k++)
+                {
+                    var s = ordered[k];
+                    var start = s.EnterUtc > cursor ? s.EnterUtc : cursor;
+                    var end = s.ExitUtc < b.Time ? s.ExitUtc : b.Time;
+                    double secs = (end - start).TotalSeconds;
+                    if (secs < 5) continue; // the display and standby records differ by a second or so at each end
+                    double mWh = (s.AwakeMWh + s.AsleepMWh) * Math.Min(1, secs / s.Seconds);
+                    missed.Add((start, end, mWh * 1000 / Math.Max(1, (a.VoltageMv + b.VoltageMv) / 2.0)));
+                    cursor = end;
+                }
+                if (missed.Count == 0) continue;
+
+                double total = a.RemainingMah - b.RemainingMah;
+                double off = missed.Sum(m => m.mah);
+                double onSecs = (b.Time - a.Time).TotalSeconds - missed.Sum(m => (m.end - m.start).TotalSeconds);
+                // Windows' figure can't exceed what the battery lost, and with no screen-on time left it is all of it
+                double scale = off <= 0 ? 0 : onSecs < 1 || off > total ? Math.Max(0, total) / off : 1;
+                double onRate = onSecs < 1 ? 0 : (total - off * scale) / onSecs;
+
+                double gone = 0;
+                cursor = a.Time;
+                BatteryEvent At(DateTime time, bool screenOn, int percent) => a with
+                {
+                    Time = time, Kind = BatteryEventKind.Display, ScreenOn = screenOn, Percent = percent,
+                    RemainingMah = (int)Math.Round(a.RemainingMah - gone),
+                    VoltageMv = total == 0 ? a.VoltageMv : (int)Math.Round(a.VoltageMv + (b.VoltageMv - a.VoltageMv) * gone / total),
+                };
+                foreach (var (start, end, mah) in missed)
+                {
+                    gone += onRate * (start - cursor).TotalSeconds;
+                    result.Add(At(start, false, a.Percent));
+                    gone += mah * scale;
+                    result.Add(At(end, true, b.Percent));
+                    cursor = end;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
         /// Adds every interval between consecutive events into <paramref name="bucket"/>, split at local period boundaries and
         /// clipped to [from, to). To count time up to now, append a fresh reading as the last event.
         /// </summary>
@@ -276,7 +351,7 @@ namespace FwHelper.Features
             DateTime fromUtc, DateTime toUtc, Func<DateTime, DateTime> periodStart, Func<DateTime, DateTime> nextPeriod)
         {
             var bucket = new Dictionary<DateTime, BatteryPeriod>();
-            Walk(events, fromUtc, toUtc, periodStart, nextPeriod, bucket);
+            Walk(WithStandby(events, sessions), fromUtc, toUtc, periodStart, nextPeriod, bucket);
             if (sessions is { Count: > 0 } && events.Count > 0)
                 AddStandby(sessions, events[0].Time > fromUtc ? events[0].Time : fromUtc, toUtc, periodStart, nextPeriod, bucket);
             return bucket.Values.Where(p => !p.IsEmpty).OrderBy(p => p.Start).ToList();
@@ -380,11 +455,11 @@ namespace FwHelper.Features
 
         /// <summary>
         /// The current discharge (or, on AC, the last one) and the last charge. <paramref name="live"/> is a fresh reading that is
-        /// treated as an event at its own time, so energy and time run up to now.
+        /// treated as an event at its own time, so energy and time run up to now. <paramref name="sessions"/> supplies the standby the log missed.
         /// </summary>
-        public static BatterySession Session(IReadOnlyList<BatteryEvent> logged, BatteryEvent? live)
+        public static BatterySession Session(IReadOnlyList<BatteryEvent> logged, BatteryEvent? live, IReadOnlyList<StandbySession>? sessions = null)
         {
-            var events = live is null ? logged.ToList() : logged.Append(live with { Kind = BatteryEventKind.Sample }).ToList();
+            var events = WithStandby(live is null ? logged : logged.Append(live with { Kind = BatteryEventKind.Sample }).ToList(), sessions);
             if (events.Count == 0) return new(null, TimeSpan.Zero, TimeSpan.Zero, null, 0, null, null, null, null, null, null, null);
             var last = events[^1];
 

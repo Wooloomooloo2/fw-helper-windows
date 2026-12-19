@@ -128,7 +128,7 @@ namespace FwHelper.Features
                 File.AppendAllText(EventsFile, e.ToCsv() + Environment.NewLine);
                 _events.Add(e);
                 _last = e;
-                _session = BatteryHistory.Session(_events, null);
+                _session = BatteryHistory.Session(_events, null, _sessions);
 
                 // Once a day: fold events older than 30 days into months, months older than 12 into years
                 var today = DateTime.Now.Date;
@@ -141,7 +141,7 @@ namespace FwHelper.Features
                         _events = events;
                         _sessions = sessions;
                         _archive = archive;
-                        _session = BatteryHistory.Session(_events, null);
+                        _session = BatteryHistory.Session(_events, null, _sessions);
                         Save();
                         Logger.WriteLine($"Battery log rolled up: {events.Count} events kept, {archive.Months.Count} months, {archive.Years.Count} years");
                     }
@@ -163,7 +163,7 @@ namespace FwHelper.Features
                 ? File.ReadLines(EventsFile).Skip(1).Select(BatteryEvent.FromCsv).OfType<BatteryEvent>().OrderBy(e => e.Time).ToList()
                 : new List<BatteryEvent>();
             var sessions = File.Exists(StandbyFile)
-                ? File.ReadLines(StandbyFile).Skip(1).Select(StandbySession.FromCsv).OfType<StandbySession>().OrderBy(x => x.ExitUtc).ToList()
+                ? StandbySession.Distinct(File.ReadLines(StandbyFile).Skip(1).Select(StandbySession.FromCsv).OfType<StandbySession>())
                 : new List<StandbySession>();
             var archive = BatteryArchive.Empty;
             try
@@ -207,6 +207,7 @@ namespace FwHelper.Features
                 for (var record = reader.ReadEvent(); record is not null; record = reader.ReadEvent())
                     using (record)
                         if (AddStandby(record) is not null) added++;
+            RefreshSession();
             if (added > 0) Logger.WriteLine($"Battery log: {added} standby sessions read from the System log");
 
             _standbyWatcher = new EventLogWatcher(new EventLogQuery("System", PathType.LogName, StandbyQuery));
@@ -220,12 +221,18 @@ namespace FwHelper.Features
                         Logger.WriteLine($"Standby: {Duration(TimeSpan.FromSeconds(s.Seconds))}, awake with the screen off {Duration(TimeSpan.FromSeconds(s.AwakeSeconds))}" +
                                          (s.AwakeW is double a ? $" at {a:0.00} W" : "") + $", asleep {Duration(TimeSpan.FromSeconds(s.AsleepSeconds))}" +
                                          (s.AsleepW is double z ? $" at {z:0.00} W" : "") + $", deep idle {s.DeepIdlePercent:0}%");
+                        RefreshSession(); // the screen-off event may have been missed: this record corrects it
                         Changed?.Invoke();
                     }
                 }
                 catch (Exception ex) { Logger.WriteLine("Battery log: standby event: " + ex.Message); }
             };
             _standbyWatcher.Enabled = true;
+        }
+
+        private static void RefreshSession()
+        {
+            lock (_lock) _session = BatteryHistory.Session(_events, null, _sessions);
         }
 
         private static StandbySession? AddStandby(EventRecord record)
@@ -240,7 +247,7 @@ namespace FwHelper.Features
             if (StandbySession.FromEvent(created.ToUniversalTime(), data) is not { } s) return null;
             lock (_lock)
             {
-                if (_sessions.Count > 0 && s.ExitUtc <= _sessions[^1].ExitUtc) return null;
+                if (_sessions.Count > 0 && (s.ExitUtc <= _sessions[^1].ExitUtc || s.SameAs(_sessions[^1]))) return null;
                 Directory.CreateDirectory(Folder);
                 if (!File.Exists(StandbyFile)) File.WriteAllText(StandbyFile, StandbySession.CsvHeader + Environment.NewLine);
                 File.AppendAllText(StandbyFile, s.ToCsv() + Environment.NewLine);
@@ -281,7 +288,7 @@ namespace FwHelper.Features
                     : local.ToString("ddd d MMM HH:mm", CultureInfo.CurrentCulture);
             }
 
-            var s = BatteryHistory.Session(logged, live);
+            var s = BatteryHistory.Session(logged, live, sessions);
             bool onAC = events[^1].OnAC;
             if (s.OnBatterySince is DateTime since)
             {

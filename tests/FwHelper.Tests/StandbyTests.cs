@@ -83,6 +83,62 @@ namespace FwHelper.Tests
             Assert.Null(BatteryHistory.LastStandby(new[] { tiny }));
         }
 
+        private static BatteryEvent E(DateTime t, int mah, BatteryEventKind kind = BatteryEventKind.Sample, bool screen = true, bool ac = false) =>
+            new(t, kind, ac, screen, false, 80, mah, 4850, 16000, 1);
+
+        [Fact]
+        public void Standby_the_log_missed_counts_as_screen_off()
+        {
+            // Asleep 10:10 to 12:00 at 480 mWh (30 mAh at 16 V), but the screen-off line was only written on waking
+            var sleep = new StandbySession(L(19, 12), 6600, 0, 0, 6600, 480, 99, 15, false);
+            var events = new List<BatteryEvent>
+            {
+                E(L(19, 10), 4000), E(L(19, 12), 3950, BatteryEventKind.Display, screen: false),
+                E(L(19, 12), 3950, BatteryEventKind.Display), E(L(19, 12, 30), 3800),
+            };
+            var day = Assert.Single(BatteryHistory.Days(events, BatteryArchive.Empty, new[] { sleep }));
+            Assert.Equal(40 * 60, day.BatterySeconds, 1);
+            Assert.Equal(6600, day.ScreenOffSeconds, 1);
+            Assert.Equal(0.48, day.ScreenOffWh, 3);
+            Assert.Equal(200 * 16 / 1000.0, day.TotalBatteryWh, 3); // the total is unchanged
+
+            var s = BatteryHistory.Session(events, null, new[] { sleep });
+            Assert.Equal(TimeSpan.FromMinutes(110), s.ScreenOff);
+            Assert.Equal(TimeSpan.FromMinutes(150), s.OnBattery);
+            Assert.Equal(2.72 / (40 / 60.0), s.AverageW!.Value, 2);
+        }
+
+        [Fact]
+        public void Standby_energy_never_exceeds_what_the_battery_lost()
+        {
+            var sleep = new StandbySession(L(19, 12), 6600, 0, 0, 6600, 5000, 99, 15, false);
+            var day = Assert.Single(BatteryHistory.Days(new[] { E(L(19, 10), 4000), E(L(19, 12), 3950) }, BatteryArchive.Empty, new[] { sleep }));
+            Assert.Equal(0.8, day.ScreenOffWh, 3);
+            Assert.Equal(0, day.BatteryWh, 3);
+        }
+
+        [Fact]
+        public void Standby_already_logged_or_outside_the_log_changes_nothing()
+        {
+            var sleep = new StandbySession(L(19, 12), 6600, 0, 0, 6600, 480, 99, 15, false);
+            var logged = new List<BatteryEvent> { E(L(19, 10), 4000), E(L(19, 10, 10), 3990, BatteryEventKind.Display, screen: false), E(L(19, 12), 3960, BatteryEventKind.Display) };
+            Assert.Equal(logged, BatteryHistory.WithStandby(logged, new[] { sleep }));
+            var onAc = new List<BatteryEvent> { E(L(19, 10), 4000, ac: true), E(L(19, 13), 4000, ac: true) };
+            Assert.Equal(onAc, BatteryHistory.WithStandby(onAc, new[] { sleep }));
+            var notRunning = new List<BatteryEvent> { E(L(19, 10), 4000, BatteryEventKind.Stop), E(L(19, 13), 3900, BatteryEventKind.Start) };
+            Assert.Equal(notRunning, BatteryHistory.WithStandby(notRunning, new[] { sleep }));
+        }
+
+        [Fact]
+        public void The_same_record_read_again_is_a_repeat()
+        {
+            var fromLog = new StandbySession(L(19, 12).AddMilliseconds(893), 6600, 0, 0, 6600, 480, 99, 15, false);
+            var fromFile = StandbySession.FromCsv(fromLog.ToCsv())!;
+            Assert.True(fromLog.SameAs(fromFile));
+            var next = fromLog with { ExitUtc = L(19, 13), Seconds = 3600 };
+            Assert.Equal(2, StandbySession.Distinct(new[] { next, fromFile, fromLog }).Count);
+        }
+
         [Fact]
         public void Roll_folds_old_sessions_into_months()
         {

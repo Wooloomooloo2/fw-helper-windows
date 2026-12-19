@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Battery: sleep no longer counted as screen-on time
+- When Windows put the laptop to sleep before FW-Helper could log the screen turning off, the whole sleep was counted as "Screen on",
+  which also made the average draw too low and the time left too long. The times now follow Windows' own standby records.
+- Restarting FW-Helper could store the last standby again, so "Last 7 days" could show more sleep than a week has.
+- Both fixes also correct the days already logged.
+
 ### Run on startup without admin (ADR 0019)
 - "Run on startup" failed with "Access is denied" unless FW-Helper ran as administrator, because a Task Scheduler logon task
   needs admin. It now uses a per-user startup entry (`HKCU\…\Run`, starts hidden in the tray), which needs no admin. An existing
